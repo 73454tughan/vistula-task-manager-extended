@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Task Statistics</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f6f9;
+      color: #1f2937;
+      margin: 0;
+      padding: 24px 16px;
+    }
+    .container {
+      max-width: 700px;
+      margin: 0 auto;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .stat-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 12px;
+    }
+    .stat-value {
+      font-size: 1.5rem;
+      font-weight: bold;
+      color: #2563eb;
+    }
+    ul {
+      padding-left: 20px;
+    }
+    button, a.btn {
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 14px;
+      text-decoration: none;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .error {
+      color: #dc2626;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="topbar">
+      <div>
+        <h1>Task Statistics</h1>
+        <p>Implemented by Student ID: <strong>70407</strong></p>
+      </div>
+      <a class="btn" href="index.html">&larr; Back to Tasks</a>
+    </div>
+
+    <div class="card">
+      <button id="refreshBtn" type="button">Refresh Statistics</button>
+      <p id="errorMsg" class="error"></p>
+
+      <div class="grid">
+        <div class="stat-box">
+          <div>Total Tasks</div>
+          <div id="totalCount" class="stat-value">0</div>
+        </div>
+        <div class="stat-box">
+          <div>Completed Tasks</div>
+          <div id="completedCount" class="stat-value">0</div>
+        </div>
+        <div class="stat-box">
+          <div>Incomplete Tasks</div>
+          <div id="incompleteCount" class="stat-value">0</div>
+        </div>
+        <div class="stat-box">
+          <div>Completion Rate</div>
+          <div id="completedPercent" class="stat-value">0%</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Tasks per Category</h2>
+      <ul id="categoryStats"></ul>
+    </div>
+  </main>
+
+  <script>
+    async function loadStatistics() {
+      const errorMsg = document.getElementById("errorMsg");
+      errorMsg.textContent = "";
+
+      try {
+        const configRes = await fetch("./config.json");
+        const config = await configRes.json();
+
+        const headers = {
+          "apikey": config.supabaseAnonKey
+        };
+        if (config.supabaseAnonKey && config.supabaseAnonKey.startsWith("eyJ")) {
+          headers["Authorization"] = "Bearer " + config.supabaseAnonKey;
+        }
+
+        const [tasksRes, catRes] = await Promise.all([
+          fetch(config.supabaseUrl + "/rest/v1/tasks?select=*,categories(name)", { headers }),
+          fetch(config.supabaseUrl + "/rest/v1/categories?select=*&order=id.asc", { headers })
+        ]);
+
+        if (!tasksRes.ok || !catRes.ok) {
+          throw new Error("Failed to load statistics from Supabase.");
+        }
+
+        const tasks = await tasksRes.json();
+        const categories = await catRes.json();
+
+        const total = tasks.length;
+        let completed = 0;
+        const countsByCategory = {};
+
+        for (const cat of categories) {
+          countsByCategory[cat.name] = 0;
+        }
+
+        for (const task of tasks) {
+          if (task.completed) {
+            completed++;
+          }
+          const catName = task.categories ? task.categories.name : "Uncategorized";
+          countsByCategory[catName] = (countsByCategory[catName] || 0) + 1;
+        }
+
+        const incomplete = total - completed;
+        const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
+
+        document.getElementById("totalCount").textContent = String(total);
+        document.getElementById("completedCount").textContent = String(completed);
+        document.getElementById("incompleteCount").textContent = String(incomplete);
+        document.getElementById("completedPercent").textContent = percent + "%";
+
+        const list = document.getElementById("categoryStats");
+        list.innerHTML = "";
+        for (const [name, count] of Object.entries(countsByCategory)) {
+          const li = document.createElement("li");
+          li.textContent = name + ": " + count;
+          list.appendChild(li);
+        }
+      } catch (err) {
+        errorMsg.textContent = err.message;
+      }
+    }
+
+    document.getElementById("refreshBtn").addEventListener("click", loadStatistics);
+    loadStatistics();
+  </script>
+</body>
+</html>
